@@ -114,7 +114,7 @@ for %%F in (
     if exist "%~dp0%%~F" (
         echo ----------------------------------------------------------------------------
         echo [CHAY] %%~F
-        "%PSQL_EXE%" -U "%DB_USER%" -h "%DB_HOST%" -p "%DB_PORT%" -d "%DB_NAME%" -w -v ON_ERROR_STOP=1 -f "%~dp0%%~F"
+        "%PSQL_EXE%" -U "%DB_USER%" -h "%DB_HOST%" -p "%DB_PORT%" -d "%DB_NAME%" -w -P pager=off -v ON_ERROR_STOP=1 -f "%~dp0%%~F"
         if errorlevel 1 (
             echo.
             echo [THAT BAI] Phat sinh loi khi chay file: %%~F
@@ -132,7 +132,7 @@ if not exist "%~dp0src\07_tests.sql" (
     if exist "%~dp0src\test_trang.sql" (
         echo ----------------------------------------------------------------------------
         echo [CHAY] src\test_trang.sql ^(chua co 07_tests.sql^)
-        "%PSQL_EXE%" -U "%DB_USER%" -h "%DB_HOST%" -p "%DB_PORT%" -d "%DB_NAME%" -w -v ON_ERROR_STOP=1 -f "%~dp0src\test_trang.sql"
+        "%PSQL_EXE%" -U "%DB_USER%" -h "%DB_HOST%" -p "%DB_PORT%" -d "%DB_NAME%" -w -P pager=off -v ON_ERROR_STOP=1 -f "%~dp0src\test_trang.sql"
         if errorlevel 1 (
             echo.
             echo [THAT BAI] Phat sinh loi khi chay file: src\test_trang.sql
@@ -147,7 +147,7 @@ echo.
 echo ============================================================================
 echo   KIEM TRA SO DONG DU LIEU TRONG CSDL "%DB_NAME%"
 echo ============================================================================
-"%PSQL_EXE%" -U "%DB_USER%" -h "%DB_HOST%" -p "%DB_PORT%" -d "%DB_NAME%" -w -c "SELECT 'phong_chieu' AS bang, COUNT(*) AS so_dong FROM phong_chieu UNION ALL SELECT 'ghe', COUNT(*) FROM ghe UNION ALL SELECT 'phim', COUNT(*) FROM phim UNION ALL SELECT 'suat_chieu', COUNT(*) FROM suat_chieu UNION ALL SELECT 've', COUNT(*) FROM ve UNION ALL SELECT 'nhat_ky_ghe', COUNT(*) FROM nhat_ky_ghe;"
+"%PSQL_EXE%" -U "%DB_USER%" -h "%DB_HOST%" -p "%DB_PORT%" -d "%DB_NAME%" -w -P pager=off -c "SELECT 'phong_chieu' AS bang, COUNT(*) AS so_dong FROM phong_chieu UNION ALL SELECT 'ghe', COUNT(*) FROM ghe UNION ALL SELECT 'phim', COUNT(*) FROM phim UNION ALL SELECT 'suat_chieu', COUNT(*) FROM suat_chieu UNION ALL SELECT 've', COUNT(*) FROM ve UNION ALL SELECT 'nhat_ky_ghe', COUNT(*) FROM nhat_ky_ghe;"
 
 echo.
 echo [HOAN TAT] Tat ca script hien co da chay thanh cong khong loi!
