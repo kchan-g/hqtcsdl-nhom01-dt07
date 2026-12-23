@@ -183,3 +183,63 @@ EXCEPTION
         p_thong_bao := SQLERRM;
 END;
 $$;
+
+-- =============================================================================
+-- PROCEDURE 3: sp_don_ghe_qua_han
+-- Muc dich: Don dep cac ve DANG_GIU da qua han thanh HET_HAN bang LOOP va COMMIT
+--           theo tung lo (batch) nham tranh khoa bang lau va ho tro xu ly >= 500 ghe.
+-- =============================================================================
+
+-- Tac gia: Dat
+CREATE OR REPLACE PROCEDURE sp_don_ghe_qua_han(
+    IN  p_kich_thuoc_lo INTEGER DEFAULT 100,
+    OUT p_tong_da_don   INTEGER,
+    OUT p_so_lo         INTEGER
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_lo_size       INTEGER;
+    v_so_dong_lo    INTEGER;
+BEGIN
+    v_lo_size := COALESCE(p_kich_thuoc_lo, 100);
+    IF v_lo_size <= 0 THEN
+        RAISE EXCEPTION 'Kích thước lô phải là số nguyên dương (hiện tại: %).', v_lo_size
+            USING ERRCODE = '22023';
+    END IF;
+
+    p_tong_da_don := 0;
+    p_so_lo := 0;
+
+    LOOP
+        WITH lo_can_don AS (
+            SELECT v.ma_ve
+              FROM ve v
+             WHERE v.trang_thai = 'DANG_GIU'
+               AND v.het_han_giu <= CURRENT_TIMESTAMP
+             ORDER BY v.het_han_giu, v.ma_ve
+             LIMIT v_lo_size
+               FOR UPDATE SKIP LOCKED
+        )
+        UPDATE ve v
+           SET trang_thai = 'HET_HAN'
+          FROM lo_can_don l
+         WHERE v.ma_ve = l.ma_ve;
+
+        GET DIAGNOSTICS v_so_dong_lo = ROW_COUNT;
+
+        EXIT WHEN v_so_dong_lo = 0;
+
+        p_so_lo := p_so_lo + 1;
+        p_tong_da_don := p_tong_da_don + v_so_dong_lo;
+
+        RAISE NOTICE '[sp_don_ghe_qua_han] Lô %: đã giải phóng % ghế quá hạn (lũy kế: % ghế).',
+            p_so_lo, v_so_dong_lo, p_tong_da_don;
+
+        COMMIT;
+    END LOOP;
+
+    RAISE NOTICE '[sp_don_ghe_qua_han] HOÀN TẤT: Tổng số lô = %, Tổng số ghế đã dọn = %.',
+        p_so_lo, p_tong_da_don;
+END;
+$$;
