@@ -93,3 +93,77 @@ CREATE TRIGGER trg_chan_dat_ghe_loi
     BEFORE INSERT OR UPDATE ON ve
     FOR EACH ROW
     EXECUTE FUNCTION fn_chan_dat_ghe_loi();
+
+-- =============================================================================
+-- TRIGGER 2: trg_log_trang_thai_ghe
+-- Muc dich: Tu dong ghi nhat ky lich su moi khi trang thai ve hoac trang thai
+--           ghe trong phong chieu thay doi (su dung OLD/NEW).
+-- =============================================================================
+
+-- Tac gia: Tuan
+CREATE OR REPLACE FUNCTION fn_log_trang_thai_ghe()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF TG_TABLE_NAME = 've' THEN
+        IF OLD.trang_thai IS DISTINCT FROM NEW.trang_thai THEN
+            INSERT INTO nhat_ky_ghe (
+                ma_ve,
+                ma_ghe,
+                ma_suat_chieu,
+                trang_thai_cu,
+                trang_thai_moi,
+                hanh_dong,
+                ghi_chu
+            )
+            VALUES (
+                NEW.ma_ve,
+                NEW.ma_ghe,
+                NEW.ma_suat_chieu,
+                OLD.trang_thai,
+                NEW.trang_thai,
+                'DOI_TRANG_THAI_VE',
+                format('Vé #%s: %s -> %s', NEW.ma_ve, OLD.trang_thai, NEW.trang_thai)
+            );
+        END IF;
+    ELSIF TG_TABLE_NAME = 'ghe' THEN
+        IF OLD.trang_thai IS DISTINCT FROM NEW.trang_thai THEN
+            INSERT INTO nhat_ky_ghe (
+                ma_ve,
+                ma_ghe,
+                ma_suat_chieu,
+                trang_thai_cu,
+                trang_thai_moi,
+                hanh_dong,
+                ghi_chu
+            )
+            VALUES (
+                NULL,
+                NEW.ma_ghe,
+                NULL,
+                OLD.trang_thai,
+                NEW.trang_thai,
+                'DOI_TRANG_THAI_GHE',
+                format('Ghế #%s (%s%s): %s -> %s', NEW.ma_ghe, NEW.hang_ghe, NEW.so_ghe, OLD.trang_thai, NEW.trang_thai)
+            );
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_log_trang_thai_ghe ON ve;
+-- Tac gia: Tuan
+CREATE TRIGGER trg_log_trang_thai_ghe
+    AFTER UPDATE OF trang_thai ON ve
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_log_trang_thai_ghe();
+
+DROP TRIGGER IF EXISTS trg_log_trang_thai_ghe_phong ON ghe;
+-- Tac gia: Tuan
+CREATE TRIGGER trg_log_trang_thai_ghe_phong
+    AFTER UPDATE OF trang_thai ON ghe
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_log_trang_thai_ghe();
