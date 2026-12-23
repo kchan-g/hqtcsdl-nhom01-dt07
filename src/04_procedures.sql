@@ -113,3 +113,73 @@ EXCEPTION
         p_thong_bao := SQLERRM;
 END;
 $$;
+
+-- =============================================================================
+-- PROCEDURE 2: sp_xac_nhan_thanh_toan
+-- Muc dich: Xac nhan thanh toan cho ve dang DANG_GIU va con han giu.
+--           Su dung tham so INOUT/OUT, khoa dong FOR UPDATE va xu ly EXCEPTION.
+-- =============================================================================
+
+-- Tac gia: Bao
+CREATE OR REPLACE PROCEDURE sp_xac_nhan_thanh_toan(
+    IN    p_ma_ve       INTEGER,
+    INOUT p_trang_thai  VARCHAR DEFAULT NULL,
+    OUT   p_thong_bao   TEXT
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_ve RECORD;
+BEGIN
+    IF p_ma_ve IS NULL THEN
+        p_trang_thai := 'LOI_THAM_SO';
+        p_thong_bao := 'Mã vé không được để trống.';
+        RETURN;
+    END IF;
+
+    -- Khoa ban ghi ve de tranh tranh chap thanh toan dong thoi
+    SELECT v.ma_ve, v.trang_thai, v.het_han_giu, v.gia_ve
+      INTO v_ve
+      FROM ve v
+     WHERE v.ma_ve = p_ma_ve
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        p_trang_thai := 'KHONG_TIM_THAY';
+        p_thong_bao := format('Không tìm thấy vé #%s.', p_ma_ve);
+        RETURN;
+    END IF;
+
+    IF v_ve.trang_thai <> 'DANG_GIU' THEN
+        p_trang_thai := v_ve.trang_thai;
+        p_thong_bao := format('Vé #%s đang ở trạng thái %s, không thể xác nhận thanh toán.', p_ma_ve, v_ve.trang_thai);
+        RETURN;
+    END IF;
+
+    -- Neu ve da qua han giu -> cap nhat thanh HET_HAN va tu choi thanh toan
+    IF v_ve.het_han_giu IS NULL OR v_ve.het_han_giu <= CURRENT_TIMESTAMP THEN
+        UPDATE ve
+           SET trang_thai = 'HET_HAN'
+         WHERE ma_ve = p_ma_ve;
+
+        p_trang_thai := 'HET_HAN';
+        p_thong_bao := format('Vé #%s đã quá hạn giữ ghế, hệ thống đã chuyển sang HET_HAN.', p_ma_ve);
+        RETURN;
+    END IF;
+
+    -- Hop le -> cap nhat sang DA_THANH_TOAN
+    UPDATE ve
+       SET trang_thai = 'DA_THANH_TOAN',
+           het_han_giu = NULL,
+           thoi_gian_thanh_toan = CURRENT_TIMESTAMP
+     WHERE ma_ve = p_ma_ve;
+
+    p_trang_thai := 'DA_THANH_TOAN';
+    p_thong_bao := format('Xác nhận thanh toán thành công vé #%s (%s VND).', p_ma_ve, v_ve.gia_ve);
+
+EXCEPTION
+    WHEN OTHERS THEN
+        p_trang_thai := 'LOI_NGHIEP_VU';
+        p_thong_bao := SQLERRM;
+END;
+$$;
