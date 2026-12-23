@@ -113,3 +113,133 @@ EXCEPTION
         p_thong_bao := SQLERRM;
 END;
 $$;
+
+-- =============================================================================
+-- PROCEDURE 2: sp_xac_nhan_thanh_toan
+-- Muc dich: Xac nhan thanh toan cho ve dang DANG_GIU va con han giu.
+--           Su dung tham so INOUT/OUT, khoa dong FOR UPDATE va xu ly EXCEPTION.
+-- =============================================================================
+
+-- Tac gia: Bao
+CREATE OR REPLACE PROCEDURE sp_xac_nhan_thanh_toan(
+    IN    p_ma_ve       INTEGER,
+    INOUT p_trang_thai  VARCHAR DEFAULT NULL,
+    OUT   p_thong_bao   TEXT
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_ve RECORD;
+BEGIN
+    IF p_ma_ve IS NULL THEN
+        p_trang_thai := 'LOI_THAM_SO';
+        p_thong_bao := 'Mã vé không được để trống.';
+        RETURN;
+    END IF;
+
+    -- Khoa ban ghi ve de tranh tranh chap thanh toan dong thoi
+    SELECT v.ma_ve, v.trang_thai, v.het_han_giu, v.gia_ve
+      INTO v_ve
+      FROM ve v
+     WHERE v.ma_ve = p_ma_ve
+       FOR UPDATE;
+
+    IF NOT FOUND THEN
+        p_trang_thai := 'KHONG_TIM_THAY';
+        p_thong_bao := format('Không tìm thấy vé #%s.', p_ma_ve);
+        RETURN;
+    END IF;
+
+    IF v_ve.trang_thai <> 'DANG_GIU' THEN
+        p_trang_thai := v_ve.trang_thai;
+        p_thong_bao := format('Vé #%s đang ở trạng thái %s, không thể xác nhận thanh toán.', p_ma_ve, v_ve.trang_thai);
+        RETURN;
+    END IF;
+
+    -- Neu ve da qua han giu -> cap nhat thanh HET_HAN va tu choi thanh toan
+    IF v_ve.het_han_giu IS NULL OR v_ve.het_han_giu <= CURRENT_TIMESTAMP THEN
+        UPDATE ve
+           SET trang_thai = 'HET_HAN'
+         WHERE ma_ve = p_ma_ve;
+
+        p_trang_thai := 'HET_HAN';
+        p_thong_bao := format('Vé #%s đã quá hạn giữ ghế, hệ thống đã chuyển sang HET_HAN.', p_ma_ve);
+        RETURN;
+    END IF;
+
+    -- Hop le -> cap nhat sang DA_THANH_TOAN
+    UPDATE ve
+       SET trang_thai = 'DA_THANH_TOAN',
+           het_han_giu = NULL,
+           thoi_gian_thanh_toan = CURRENT_TIMESTAMP
+     WHERE ma_ve = p_ma_ve;
+
+    p_trang_thai := 'DA_THANH_TOAN';
+    p_thong_bao := format('Xác nhận thanh toán thành công vé #%s (%s VND).', p_ma_ve, v_ve.gia_ve);
+
+EXCEPTION
+    WHEN OTHERS THEN
+        p_trang_thai := 'LOI_NGHIEP_VU';
+        p_thong_bao := SQLERRM;
+END;
+$$;
+
+-- =============================================================================
+-- PROCEDURE 3: sp_don_ghe_qua_han
+-- Muc dich: Don dep cac ve DANG_GIU da qua han thanh HET_HAN bang LOOP va COMMIT
+--           theo tung lo (batch) nham tranh khoa bang lau va ho tro xu ly >= 500 ghe.
+-- =============================================================================
+
+-- Tac gia: Dat
+CREATE OR REPLACE PROCEDURE sp_don_ghe_qua_han(
+    IN  p_kich_thuoc_lo INTEGER DEFAULT 100,
+    OUT p_tong_da_don   INTEGER,
+    OUT p_so_lo         INTEGER
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_lo_size       INTEGER;
+    v_so_dong_lo    INTEGER;
+BEGIN
+    v_lo_size := COALESCE(p_kich_thuoc_lo, 100);
+    IF v_lo_size <= 0 THEN
+        RAISE EXCEPTION 'Kích thước lô phải là số nguyên dương (hiện tại: %).', v_lo_size
+            USING ERRCODE = '22023';
+    END IF;
+
+    p_tong_da_don := 0;
+    p_so_lo := 0;
+
+    LOOP
+        WITH lo_can_don AS (
+            SELECT v.ma_ve
+              FROM ve v
+             WHERE v.trang_thai = 'DANG_GIU'
+               AND v.het_han_giu <= CURRENT_TIMESTAMP
+             ORDER BY v.het_han_giu, v.ma_ve
+             LIMIT v_lo_size
+               FOR UPDATE SKIP LOCKED
+        )
+        UPDATE ve v
+           SET trang_thai = 'HET_HAN'
+          FROM lo_can_don l
+         WHERE v.ma_ve = l.ma_ve;
+
+        GET DIAGNOSTICS v_so_dong_lo = ROW_COUNT;
+
+        EXIT WHEN v_so_dong_lo = 0;
+
+        p_so_lo := p_so_lo + 1;
+        p_tong_da_don := p_tong_da_don + v_so_dong_lo;
+
+        RAISE NOTICE '[sp_don_ghe_qua_han] Lô %: đã giải phóng % ghế quá hạn (lũy kế: % ghế).',
+            p_so_lo, v_so_dong_lo, p_tong_da_don;
+
+        COMMIT;
+    END LOOP;
+
+    RAISE NOTICE '[sp_don_ghe_qua_han] HOÀN TẤT: Tổng số lô = %, Tổng số ghế đã dọn = %.',
+        p_so_lo, p_tong_da_don;
+END;
+$$;
