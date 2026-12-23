@@ -167,3 +167,61 @@ CREATE TRIGGER trg_log_trang_thai_ghe_phong
     AFTER UPDATE OF trang_thai ON ghe
     FOR EACH ROW
     EXECUTE FUNCTION fn_log_trang_thai_ghe();
+
+-- =============================================================================
+-- TRIGGER 3: trg_chan_xoa_suat_ghe
+-- Muc dich: Chan hanh vi DELETE tren suat_chieu hoac ghe neu da phat sinh ve
+--           dang giu (DANG_GIU) hoac da thanh toan (DA_THANH_TOAN).
+-- =============================================================================
+
+-- Tac gia: Tuan
+CREATE OR REPLACE FUNCTION fn_chan_xoa_suat_ghe()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_so_ve INTEGER;
+BEGIN
+    IF TG_TABLE_NAME = 'suat_chieu' THEN
+        SELECT COUNT(*)
+          INTO v_so_ve
+          FROM ve v
+         WHERE v.ma_suat_chieu = OLD.ma_suat_chieu
+           AND v.trang_thai IN ('DANG_GIU', 'DA_THANH_TOAN');
+
+        IF v_so_ve > 0 THEN
+            RAISE EXCEPTION 'Không thể xóa suất chiếu #%: đang có % vé đã thanh toán hoặc đang giữ.',
+                OLD.ma_suat_chieu, v_so_ve
+                USING ERRCODE = '23503';
+        END IF;
+    ELSIF TG_TABLE_NAME = 'ghe' THEN
+        SELECT COUNT(*)
+          INTO v_so_ve
+          FROM ve v
+         WHERE v.ma_ghe = OLD.ma_ghe
+           AND v.trang_thai IN ('DANG_GIU', 'DA_THANH_TOAN');
+
+        IF v_so_ve > 0 THEN
+            RAISE EXCEPTION 'Không thể xóa ghế #% (% %): đang có % vé đã thanh toán hoặc đang giữ.',
+                OLD.ma_ghe, OLD.hang_ghe, OLD.so_ghe, v_so_ve
+                USING ERRCODE = '23503';
+        END IF;
+    END IF;
+
+    RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_chan_xoa_suat_ghe ON suat_chieu;
+-- Tac gia: Tuan
+CREATE TRIGGER trg_chan_xoa_suat_ghe
+    BEFORE DELETE ON suat_chieu
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_chan_xoa_suat_ghe();
+
+DROP TRIGGER IF EXISTS trg_chan_xoa_ghe_co_ve ON ghe;
+-- Tac gia: Tuan
+CREATE TRIGGER trg_chan_xoa_ghe_co_ve
+    BEFORE DELETE ON ghe
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_chan_xoa_suat_ghe();
