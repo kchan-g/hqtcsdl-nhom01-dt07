@@ -88,3 +88,76 @@ BEGIN
      ORDER BY g.hang_ghe, g.so_ghe;
 END;
 $$;
+
+-- =============================================================================
+-- 4.3.3 | FUNCTION 3: fn_thong_ke_doanh_thu
+-- Muc dich: Thong ke doanh thu (DA_THANH_TOAN) va ty le lap day phong chieu
+--           theo khoang ngay chieu va/hoac ma phim.
+-- =============================================================================
+-- Tac gia: Nhuan
+CREATE OR REPLACE FUNCTION fn_thong_ke_doanh_thu(
+    p_tu_ngay   DATE DEFAULT NULL,
+    p_den_ngay  DATE DEFAULT NULL,
+    p_ma_phim   INTEGER DEFAULT NULL
+)
+RETURNS TABLE (
+    ma_phim         INTEGER,
+    ten_phim        VARCHAR,
+    so_suat_chieu   BIGINT,
+    tong_suc_chua   BIGINT,
+    so_ve_ban       BIGINT,
+    ty_le_lap_day   NUMERIC,
+    doanh_thu       NUMERIC
+)
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    IF p_tu_ngay IS NOT NULL AND p_den_ngay IS NOT NULL AND p_tu_ngay > p_den_ngay THEN
+        RAISE EXCEPTION 'Khoảng ngày không hợp lệ: từ ngày (%) lớn hơn đến ngày (%).', p_tu_ngay, p_den_ngay
+            USING ERRCODE = '22023';
+    END IF;
+
+    IF p_ma_phim IS NOT NULL AND NOT EXISTS (SELECT 1 FROM phim p WHERE p.ma_phim = p_ma_phim) THEN
+        RAISE EXCEPTION 'Mã phim #% không tồn tại.', p_ma_phim
+            USING ERRCODE = '22023';
+    END IF;
+
+    RETURN QUERY
+    WITH suat_hop_le AS (
+        SELECT sc.ma_suat_chieu,
+               sc.ma_phim,
+               pc.suc_chua
+          FROM suat_chieu sc
+          JOIN phong_chieu pc ON pc.ma_phong = sc.ma_phong
+         WHERE sc.trang_thai <> 'DA_HUY'
+           AND (p_ma_phim IS NULL OR sc.ma_phim = p_ma_phim)
+           AND (p_tu_ngay IS NULL OR (sc.thoi_gian_bat_dau AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE >= p_tu_ngay)
+           AND (p_den_ngay IS NULL OR (sc.thoi_gian_bat_dau AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE <= p_den_ngay)
+    ),
+    ve_da_ban AS (
+        SELECT v.ma_suat_chieu,
+               COUNT(*) AS so_ve,
+               COALESCE(SUM(v.gia_ve), 0) AS tong_tien
+          FROM ve v
+         WHERE v.trang_thai = 'DA_THANH_TOAN'
+         GROUP BY v.ma_suat_chieu
+    )
+    SELECT p.ma_phim,
+           p.ten_phim,
+           COUNT(sh.ma_suat_chieu)::BIGINT AS so_suat_chieu,
+           COALESCE(SUM(sh.suc_chua), 0)::BIGINT AS tong_suc_chua,
+           COALESCE(SUM(vb.so_ve), 0)::BIGINT AS so_ve_ban,
+           COALESCE(
+               ROUND(SUM(vb.so_ve) * 100.0 / NULLIF(SUM(sh.suc_chua), 0), 2),
+               0.00
+           ) AS ty_le_lap_day,
+           COALESCE(SUM(vb.tong_tien), 0)::NUMERIC AS doanh_thu
+      FROM phim p
+      LEFT JOIN suat_hop_le sh ON sh.ma_phim = p.ma_phim
+      LEFT JOIN ve_da_ban vb ON vb.ma_suat_chieu = sh.ma_suat_chieu
+     WHERE (p_ma_phim IS NULL OR p.ma_phim = p_ma_phim)
+     GROUP BY p.ma_phim, p.ten_phim
+     ORDER BY doanh_thu DESC, p.ma_phim;
+END;
+$$;
