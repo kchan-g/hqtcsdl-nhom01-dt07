@@ -195,6 +195,15 @@ BEGIN
         RAISE NOTICE '[Trang - Ca 2b PASS] Chan dat suat qua gio thanh cong: %', SQLERRM;
     END;
     IF NOT v_bi_chan THEN RAISE EXCEPTION '[Trang - Ca 2b FAIL]'; END IF;
+
+    v_bi_chan := FALSE;
+    BEGIN
+        UPDATE ve SET ma_ghe = v_ma_ghe_loi WHERE ma_ve = v_ma_ve_moi;
+    EXCEPTION WHEN OTHERS THEN
+        v_bi_chan := TRUE;
+        RAISE NOTICE '[Trang - Ca 2c PASS] Chan UPDATE sang ghe BAO_TRI thanh cong: %', SQLERRM;
+    END;
+    IF NOT v_bi_chan THEN RAISE EXCEPTION '[Trang - Ca 2c FAIL]'; END IF;
 END $$;
 
 -- =============================================================================
@@ -401,7 +410,7 @@ DECLARE
 BEGIN
     RAISE NOTICE '=== PHAN 7: KIEM THU PROCEDURE 3 - sp_don_ghe_qua_han (Dat) ===';
     BEGIN
-        CALL sp_don_ghe_qua_han(0, v_tong, v_lo);
+        CALL sp_don_ghe_qua_han(v_tong, v_lo, 0);
     EXCEPTION WHEN SQLSTATE '22023' THEN
         v_ok := TRUE;
         RAISE NOTICE '[Dat - Ca 1 PASS] Chan kich thuoc lo <= 0 (22023).';
@@ -430,7 +439,8 @@ SELECT sc.ma_suat_chieu,
    )
  LIMIT 400;
 
-CALL sp_don_ghe_qua_han(100, NULL, NULL);
+-- Goi thu tuc su dung tham so mac dinh p_kich_thuoc_lo = 100
+CALL sp_don_ghe_qua_han(NULL, NULL);
 
 DO $$
 DECLARE

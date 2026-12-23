@@ -3,8 +3,8 @@
 -- File: src/06_triggers.sql
 -- Mo ta: Tap hop cac trigger nghiep vu (CLO4).
 --        + Trigger 1 (Trang): trg_chan_dat_ghe_loi (BEFORE INSERT OR UPDATE ON ve)
---        + Trigger 2 (Tuan):  trg_log_trang_thai_ghe (bo sung sau)
---        + Trigger 3 (Tuan):  trg_chan_xoa_suat_ghe (bo sung sau)
+--        + Trigger 2 (Tuan):  trg_log_trang_thai_ghe (AFTER UPDATE ON ve, ghe)
+--        + Trigger 3 (Tuan):  trg_chan_xoa_suat_ghe (BEFORE DELETE ON suat_chieu, ghe)
 -- =============================================================================
 
 SET client_encoding = 'UTF8';

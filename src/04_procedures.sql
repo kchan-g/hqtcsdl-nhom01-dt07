@@ -3,8 +3,8 @@
 -- File: src/04_procedures.sql
 -- Mo ta: Tap hop 3 Stored Procedure nghiep vu (CLO2):
 --        + Procedure 1 (Hung): sp_giu_ghe
---        + Procedure 2 (Bao):  sp_xac_nhan_thanh_toan (bo sung sau)
---        + Procedure 3 (Dat):  sp_don_ghe_qua_han (bo sung sau)
+--        + Procedure 2 (Bao):  sp_xac_nhan_thanh_toan
+--        + Procedure 3 (Dat):  sp_don_ghe_qua_han
 -- =============================================================================
 
 SET client_encoding = 'UTF8';
@@ -191,10 +191,11 @@ $$;
 -- =============================================================================
 
 -- Tac gia: Dat
+-- Luu y cu phap PostgreSQL 18: Dat tham so IN co DEFAULT o cuoi (sau OUT)
 CREATE OR REPLACE PROCEDURE sp_don_ghe_qua_han(
-    IN  p_kich_thuoc_lo INTEGER,
     OUT p_tong_da_don   INTEGER,
-    OUT p_so_lo         INTEGER
+    OUT p_so_lo         INTEGER,
+    IN  p_kich_thuoc_lo INTEGER DEFAULT 100
 )
 LANGUAGE plpgsql
 AS $$
