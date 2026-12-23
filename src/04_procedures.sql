@@ -20,9 +20,9 @@ SET client_encoding = 'UTF8';
 CREATE OR REPLACE PROCEDURE sp_giu_ghe(
     IN  p_ma_suat_chieu     INTEGER,
     IN  p_ma_ghe            INTEGER,
-    IN  p_ten_khach_hang    VARCHAR DEFAULT 'Khách vãng lai',
-    IN  p_so_dien_thoai     VARCHAR DEFAULT NULL,
-    IN  p_so_phut_giu       INTEGER DEFAULT 15,
+    IN  p_ten_khach_hang    VARCHAR,
+    IN  p_so_dien_thoai     VARCHAR,
+    IN  p_so_phut_giu       INTEGER,
     OUT p_ma_ve             INTEGER,
     OUT p_trang_thai_kq     VARCHAR,
     OUT p_thong_bao         TEXT
@@ -123,7 +123,7 @@ $$;
 -- Tac gia: Bao
 CREATE OR REPLACE PROCEDURE sp_xac_nhan_thanh_toan(
     IN    p_ma_ve       INTEGER,
-    INOUT p_trang_thai  VARCHAR DEFAULT NULL,
+    INOUT p_trang_thai  VARCHAR,
     OUT   p_thong_bao   TEXT
 )
 LANGUAGE plpgsql
@@ -192,7 +192,7 @@ $$;
 
 -- Tac gia: Dat
 CREATE OR REPLACE PROCEDURE sp_don_ghe_qua_han(
-    IN  p_kich_thuoc_lo INTEGER DEFAULT 100,
+    IN  p_kich_thuoc_lo INTEGER,
     OUT p_tong_da_don   INTEGER,
     OUT p_so_lo         INTEGER
 )
